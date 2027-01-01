@@ -124,22 +124,42 @@ export default function EveningExamination() {
     hour: "numeric",
     minute: "2-digit",
   });
+   
 
-  const today = getLocalDateKey();
+const [today, setToday] = useState(getLocalDateKey);
 
-  const [entries, setEntries] = useState<Record<string, EveningEntry>>(
-    () => readStorage(STORAGE_KEY, {})
+const [entry, setEntry] = useState<EveningEntry>(() => {
+  const stored = readStorage<Record<string, EveningEntry>>(
+    STORAGE_KEY,
+    {}
   );
 
-  const [entry, setEntry] = useState<EveningEntry>(
-    () => entries[today] ?? emptyEntry(today)
-  );
+  return stored[getLocalDateKey()] ?? emptyEntry(getLocalDateKey());
+});
 
-  const [saved, setSaved] = useState(false);
+const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    setEntry(entries[today] ?? emptyEntry(today));
-  }, [today, entries]);
+// Detect a new day, even when LIFE OS remains open.
+useEffect(() => {
+  const interval = window.setInterval(() => {
+    setToday(getLocalDateKey());
+  }, 30000);
+
+  return () => window.clearInterval(interval);
+}, []);
+
+// Automatically save today's examination only.
+useEffect(() => {
+  if (entry.date !== today) {
+    setEntry(emptyEntry(today));
+    setSaved(false);
+    return;
+  }
+
+  writeStorage(STORAGE_KEY, {
+    [today]: entry,
+  });
+}, [today, entry]);
 
   function updateEntry<K extends keyof EveningEntry>(
     field: K,
@@ -163,13 +183,9 @@ export default function EveningExamination() {
       updatedAt: new Date().toISOString(),
     };
 
-    const updatedEntries = {
-      ...entries,
-      [today]: updatedEntry,
-    };
-
-    setEntries(updatedEntries);
-    writeStorage(STORAGE_KEY, updatedEntries);
+  writeStorage(STORAGE_KEY, {
+  [today]: updatedEntry,
+});
     setEntry(updatedEntry);
     setSaved(true);
   }

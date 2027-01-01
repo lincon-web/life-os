@@ -81,21 +81,41 @@ export default function MorningBenediction() {
     hour: "numeric",
     minute: "2-digit",
   });
-  const today = getLocalDateKey();
+ 
+const [today, setToday] = useState(getLocalDateKey);
 
-  const [entries, setEntries] = useState<Record<string, MorningEntry>>(
-    () => readStorage(STORAGE_KEY, {})
+const [entry, setEntry] = useState<MorningEntry>(() => {
+  const stored = readStorage<Record<string, MorningEntry>>(
+    STORAGE_KEY,
+    {}
   );
 
-  const [entry, setEntry] = useState<MorningEntry>(
-    () => entries[today] ?? emptyEntry(today)
-  );
+  return stored[getLocalDateKey()] ?? emptyEntry(getLocalDateKey());
+});
 
-  const [saved, setSaved] = useState(false);
+const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    setEntry(entries[today] ?? emptyEntry(today));
-  }, [today, entries]);
+// Detect a new day, even when LIFE OS remains open.
+useEffect(() => {
+  const interval = window.setInterval(() => {
+    setToday(getLocalDateKey());
+  }, 30000);
+
+  return () => window.clearInterval(interval);
+}, []);
+
+// Automatically save today's entry and discard previous days.
+useEffect(() => {
+  if (entry.date !== today) {
+    setEntry(emptyEntry(today));
+    setSaved(false);
+    return;
+  }
+
+  writeStorage(STORAGE_KEY, {
+    [today]: entry,
+  });
+}, [today, entry]);  
 
   function updateEntry<K extends keyof MorningEntry>(
     field: K,
@@ -125,14 +145,10 @@ export default function MorningBenediction() {
       completed: true,
       updatedAt: new Date().toISOString(),
     };
-
-    const updatedEntries = {
-      ...entries,
-      [today]: updatedEntry,
-    };
-
-    setEntries(updatedEntries);
-    writeStorage(STORAGE_KEY, updatedEntries);
+    
+    writeStorage(STORAGE_KEY, {
+  [today]: updatedEntry,
+});
     setEntry(updatedEntry);
     setSaved(true);
   }
